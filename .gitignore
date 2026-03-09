@@ -1,33 +1,52 @@
 # Dependencies
 node_modules/
+package-lock.json
 
 # Build output
 dist/
 build/
 
-# Environment files
+# Environment files (包含API密钥，绝不能提交)
 .env
 .env.local
 .env.*.local
+server/.env
 
-# Uploads
+# Uploads (用户上传的文件)
 server/uploads/
+uploads/
 
 # OS files
 .DS_Store
 Thumbs.db
+*.bak
 
 # IDE
 .idea/
 .vscode/
 *.swp
 *.swo
+*.iml
 
 # Logs
 *.log
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+logs/
 
 # Temp files
 *.tmp
 *.temp
 *.zip
+*.rar
+*.7z
+
+# Test coverage
+coverage/
+
+# PM2
+.pm2/
+
+# Generated documents (生成的文档)
+*.generated.docx

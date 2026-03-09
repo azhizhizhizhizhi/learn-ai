@@ -102,6 +102,67 @@ export const reportApi = {
     return response.data;
   },
 
+  // 生成投标分析报告（DOCX下载）
+  downloadAnalysisReport: async (fileIds: string[], projectInfo?: { name: string }) => {
+    const response = await api.post('/report/analysis-docx', {
+      fileIds,
+      projectInfo,
+    }, {
+      responseType: 'blob',
+    });
+    
+    // 创建下载链接
+    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    const fileName = `投标分析报告_${new Date().toISOString().split('T')[0]}.docx`;
+    link.setAttribute('download', fileName);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+    
+    return { success: true };
+  },
+
+  // 生成投标响应文件（DOCX下载）
+  downloadResponseDocument: async (data: {
+    fileIds: string[];
+    productFileIds?: string[];
+    supplierInfo?: {
+      name: string;
+      address: string;
+      phone: string;
+      bankName: string;
+      bankAccount: string;
+    };
+    discount?: string;
+  }) => {
+    const response = await api.post('/report/response-docx', data, {
+      responseType: 'blob',
+    });
+    
+    // 创建下载链接
+    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    const contentDisposition = response.headers['content-disposition'];
+    let fileName = `投标响应文件_${new Date().toISOString().split('T')[0]}.docx`;
+    if (contentDisposition) {
+      const match = contentDisposition.match(/filename\*?=['"]?(?:UTF-\d['"]*)?([^;\r\n"']+)/);
+      if (match && match[1]) {
+        fileName = decodeURIComponent(match[1]);
+      }
+    }
+    link.setAttribute('download', fileName);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+    
+    return { success: true };
+  },
+
   // 生成投标报告（基于招标需求+产品信息）
   generateBidReport: async (data: {
     bidRequirements: string;

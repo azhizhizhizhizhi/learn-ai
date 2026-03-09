@@ -184,6 +184,120 @@ export class AiService {
   }
 
   /**
+   * 解析分析结果为结构化数据
+   */
+  async parseAnalysisToStructured(analysisResult: string, fileContents: Array<{ name: string; content: string; type: string }>): Promise<{
+    projectOverview: string;
+    requirements: string[];
+    qualifications: string[];
+    technicalRequirements: string[];
+    suggestions: string[];
+    risks: string[];
+    conclusion: string;
+  }> {
+    const systemPrompt = `你是一个数据解析专家。请从以下分析文本中提取结构化信息，以JSON格式返回。
+返回格式必须是纯JSON，不要包含markdown代码块标记：
+{
+  "projectOverview": "项目概述内容",
+  "requirements": ["要求1", "要求2"],
+  "qualifications": ["资质1", "资质2"],
+  "technicalRequirements": ["技术要求1", "技术要求2"],
+  "suggestions": ["建议1", "建议2"],
+  "risks": ["风险1", "风险2"],
+  "conclusion": "结论内容"
+}`;
+
+    const messages: ChatMessage[] = [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: `请解析以下分析结果：\n\n${analysisResult}` }
+    ];
+
+    const response = await this.chat(messages);
+    
+    try {
+      // 尝试提取JSON
+      let jsonStr = response;
+      if (response.includes('```json')) {
+        jsonStr = response.match(/```json\s*([\s\S]*?)\s*```/)?.[1] || response;
+      } else if (response.includes('```')) {
+        jsonStr = response.match(/```\s*([\s\S]*?)\s*```/)?.[1] || response;
+      }
+      return JSON.parse(jsonStr.trim());
+    } catch (e) {
+      // 解析失败，返回默认结构
+      return {
+        projectOverview: '请参考原始分析结果',
+        requirements: ['详见原始分析'],
+        qualifications: ['详见原始分析'],
+        technicalRequirements: ['详见原始分析'],
+        suggestions: ['详见原始分析'],
+        risks: ['详见原始分析'],
+        conclusion: analysisResult.substring(0, 500)
+      };
+    }
+  }
+
+  /**
+   * 提取投标响应数据
+   */
+  async extractBidResponseData(
+    bidFileContents: Array<{ name: string; content: string; type: string }>,
+    productFileContents: Array<{ name: string; content: string; type: string }>,
+    supplierInfo: any,
+    discount: string
+  ): Promise<{
+    projectName: string;
+    projectNo: string;
+    items: Array<{ 序号: string; 品名: string; 规格: string; 单位: string; 数量: string; 单价?: string; 合计?: string }>;
+    totalPrice: string;
+    implementationPlan: string;
+    qualityCommitment: string;
+    afterSalesService: string;
+  }> {
+    const systemPrompt = `你是一个投标文件解析专家。请从招标文件中提取项目信息和采购清单，并生成投标响应数据。
+返回格式必须是纯JSON，不要包含markdown代码块标记：
+{
+  "projectName": "项目名称",
+  "projectNo": "项目编号",
+  "items": [{"序号": "1", "品名": "产品名", "规格": "规格", "单位": "个", "数量": "10", "单价": "100", "合计": "1000"}],
+  "totalPrice": "总价",
+  "implementationPlan": "项目实施方案内容",
+  "qualityCommitment": "质量承诺内容",
+  "afterSalesService": "售后服务内容"
+}`;
+
+    const bidContent = bidFileContents.map(f => f.content.substring(0, 15000)).join('\n\n');
+    const productContent = productFileContents.map(f => f.content.substring(0, 5000)).join('\n\n');
+
+    const messages: ChatMessage[] = [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: `招标文件内容：\n${bidContent}\n\n产品信息：\n${productContent || '未提供'}\n\n下浮率：${discount || '0'}%\n\n请提取并生成投标响应数据。` }
+    ];
+
+    const response = await this.chat(messages);
+    
+    try {
+      let jsonStr = response;
+      if (response.includes('```json')) {
+        jsonStr = response.match(/```json\s*([\s\S]*?)\s*```/)?.[1] || response;
+      } else if (response.includes('```')) {
+        jsonStr = response.match(/```\s*([\s\S]*?)\s*```/)?.[1] || response;
+      }
+      return JSON.parse(jsonStr.trim());
+    } catch (e) {
+      return {
+        projectName: '项目名称（请手动填写）',
+        projectNo: '项目编号（请手动填写）',
+        items: [],
+        totalPrice: '0',
+        implementationPlan: '详细的实施方案将在后续补充...',
+        qualityCommitment: '我方承诺提供的产品符合国家质量标准...',
+        afterSalesService: '我方提供完善的售后服务...'
+      };
+    }
+  }
+
+  /**
    * 流式聊天（用于实时响应）
    */
   async *chatStream(messages: ChatMessage[]): AsyncGenerator<string> {
