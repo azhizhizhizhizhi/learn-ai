@@ -30,7 +30,7 @@ export class AiService {
 
   constructor() {
     this.apiKey = process.env.ZHIPU_API_KEY || '';
-    this.model = process.env.ZHIPU_MODEL || 'glm-5';
+    this.model = process.env.ZHIPU_MODEL || 'glm-4.7';
   }
 
   /**

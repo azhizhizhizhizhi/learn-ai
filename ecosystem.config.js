@@ -1,8 +1,9 @@
 module.exports = {
   apps: [{
-    name: 'cmb-story-server',
-    cwd: '/var/www/cmb-story/server',
-    script: 'dist/index.js',
+    name: 'zhao-ai-server',
+    cwd: '/var/www/zhao-ai/learn-ai/server',
+    script: 'npm',
+    args: 'run start',
     instances: 1,
     autorestart: true,
     watch: false,
