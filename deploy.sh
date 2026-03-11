@@ -1,6 +1,6 @@
 #!/bin/bash
 # 投标AI助手 - 阿里云一键部署脚本
-# 服务器IP: 47.77.184.101
+# 使用方法: ./deploy.sh
 
 echo "==================================="
 echo "  投标AI助手 - 阿里云部署脚本"
@@ -12,18 +12,13 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-# 打印带颜色的信息
-print_info() {
-    echo -e "${GREEN}[INFO]${NC} $1"
-}
+print_info() { echo -e "${GREEN}[INFO]${NC} $1"; }
+print_warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
+print_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 
-print_warn() {
-    echo -e "${YELLOW}[WARN]${NC} $1"
-}
-
-print_error() {
-    echo -e "${RED}[ERROR]${NC} $1"
-}
+# 配置变量（请根据实际情况修改）
+PROJECT_DIR="/var/www/your-project"
+PROJECT_NAME="bid-ai"
 
 # 检查是否为root用户
 if [ "$EUID" -ne 0 ]; then
@@ -33,13 +28,22 @@ fi
 
 # 1. 更新系统
 print_info "更新系统..."
-apt update && apt upgrade -y
+if command -v apt &> /dev/null; then
+    apt update && apt upgrade -y
+else
+    yum update -y
+fi
 
 # 2. 安装Node.js 20.x
 print_info "安装Node.js 20.x..."
 if ! command -v node &> /dev/null; then
-    curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-    apt install -y nodejs
+    if command -v apt &> /dev/null; then
+        curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+        apt install -y nodejs
+    else
+        curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
+        yum install -y nodejs
+    fi
 fi
 print_info "Node.js版本: $(node -v)"
 print_info "NPM版本: $(npm -v)"
@@ -50,37 +54,44 @@ npm install -g pm2
 
 # 4. 安装Nginx
 print_info "安装Nginx..."
-apt install -y nginx
+if command -v apt &> /dev/null; then
+    apt install -y nginx
+else
+    yum install -y nginx
+fi
 
 # 5. 创建项目目录
 print_info "创建项目目录..."
-mkdir -p /var/www/cmb-story
-mkdir -p /var/www/cmb-story/uploads
+mkdir -p $PROJECT_DIR
+mkdir -p $PROJECT_DIR/uploads
 
-# 6. 配置Nginx
+# 6. 配置Nginx（子路径方式）
 print_info "配置Nginx..."
-cat > /etc/nginx/sites-available/bid-ai << 'EOF'
+cat > /etc/nginx/conf.d/$PROJECT_NAME.conf << EOF
+# 投标AI助手 - 子路径配置
+
 server {
     listen 80;
-    server_name 47.77.184.101;
+    server_name your_server_ip;
 
-    # 前端静态文件
-    location / {
-        root /var/www/cmb-story/client/dist;
+    # 前端静态文件 - 子路径
+    location /$PROJECT_NAME {
+        alias $PROJECT_DIR/client/dist;
         index index.html;
-        try_files $uri $uri/ /index.html;
+        try_files \$uri \$uri/ /$PROJECT_NAME/index.html;
     }
 
-    # API代理
-    location /api {
+    # API代理 - 子路径
+    location /$PROJECT_NAME/api {
+        rewrite ^/$PROJECT_NAME/(.*) /\$1 break;
         proxy_pass http://127.0.0.1:3001;
         proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_cache_bypass $http_upgrade;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_cache_bypass \$http_upgrade;
         
         # 增加超时时间（AI请求可能较慢）
         proxy_read_timeout 300s;
@@ -93,14 +104,11 @@ server {
 }
 EOF
 
-# 启用配置
-ln -sf /etc/nginx/sites-available/bid-ai /etc/nginx/sites-enabled/
-rm -f /etc/nginx/sites-enabled/default
-
 # 测试Nginx配置
 nginx -t
 if [ $? -eq 0 ]; then
     print_info "Nginx配置正确"
+    systemctl enable nginx
     systemctl restart nginx
 else
     print_error "Nginx配置错误"
@@ -109,35 +117,37 @@ fi
 
 # 7. 设置目录权限
 print_info "设置目录权限..."
-chown -R www-data:www-data /var/www/cmb-story/uploads
-chmod -R 755 /var/www/cmb-story/uploads
+chown -R nginx:nginx $PROJECT_DIR/uploads 2>/dev/null || chown -R www-data:www-data $PROJECT_DIR/uploads 2>/dev/null || true
+chmod -R 755 $PROJECT_DIR/uploads
 
 # 8. 安装后端依赖
 print_info "安装后端依赖..."
-cd /var/www/cmb-story/server
+cd $PROJECT_DIR/server
 if [ -f "package.json" ]; then
     npm install
+    print_info "后端依赖安装完成"
 else
-    print_warn "后端代码未上传，请先上传代码"
+    print_warn "后端代码未上传，跳过依赖安装"
 fi
 
 # 9. 安装前端依赖并构建
 print_info "安装前端依赖并构建..."
-cd /var/www/cmb-story/client
+cd $PROJECT_DIR/client
 if [ -f "package.json" ]; then
     npm install
-    npm run build
+    NODE_ENV=production npm run build
+    print_info "前端构建完成"
 else
-    print_warn "前端代码未上传，请先上传代码"
+    print_warn "前端代码未上传，跳过构建"
 fi
 
 # 10. 创建PM2配置
 print_info "创建PM2配置..."
-cat > /var/www/cmb-story/ecosystem.config.js << 'EOF'
+cat > $PROJECT_DIR/ecosystem.config.js << EOF
 module.exports = {
   apps: [{
-    name: 'bid-ai-server',
-    cwd: '/var/www/cmb-story/server',
+    name: '$PROJECT_NAME-server',
+    cwd: '$PROJECT_DIR/server',
     script: 'npx',
     args: 'tsx src/index.ts',
     instances: 1,
@@ -157,15 +167,16 @@ print_info "  部署脚本执行完成！"
 print_info "==================================="
 echo ""
 print_info "下一步操作："
-echo "1. 上传代码到服务器："
-echo "   scp -r /Users/136065796qq.com/Desktop/cmb-story/* root@47.77.184.101:/var/www/cmb-story/"
+echo "1. 如未上传代码，请上传："
+echo "   scp -r /path/to/cmb-story/* root@your_server_ip:$PROJECT_DIR/"
 echo ""
 echo "2. 配置环境变量："
-echo "   nano /var/www/cmb-story/server/.env"
+echo "   nano $PROJECT_DIR/server/.env"
 echo "   (填入 ZHIPU_API_KEY=你的密钥)"
 echo ""
 echo "3. 启动服务："
-echo "   cd /var/www/cmb-story && pm2 start ecosystem.config.js"
+echo "   cd $PROJECT_DIR && pm2 start ecosystem.config.js"
+echo "   pm2 save && pm2 startup"
 echo ""
 echo "4. 访问网站："
-echo "   http://47.77.184.101"
+echo "   http://your_server_ip/$PROJECT_NAME/"

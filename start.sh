@@ -1,15 +1,16 @@
 #!/bin/bash
 # 投标AI助手 - 一键启动脚本
-# 服务器路径: /var/www/zhao-ai/learn-ai/
+# 使用方法: ./start.sh
 
 echo "========================================"
 echo "  投标AI助手 - 一键启动"
 echo "========================================"
 
-# 配置变量
-PROJECT_DIR="/var/www/zhao-ai/learn-ai"
+# 配置变量（请根据实际情况修改）
+PROJECT_DIR="/var/www/your-project"
 SERVER_DIR="$PROJECT_DIR/server"
 CLIENT_DIR="$PROJECT_DIR/client"
+PROJECT_NAME="bid-ai"
 
 # 颜色定义
 RED='\033[0;31m'
@@ -29,16 +30,20 @@ print_info "停止旧的PM2进程..."
 pm2 delete all 2>/dev/null
 pm2 save --force 2>/dev/null
 
-# 2. 创建.env配置文件
-print_info "创建环境配置文件..."
-cat > $SERVER_DIR/.env << 'ENVEOF'
+# 2. 创建.env配置文件（如不存在）
+if [ ! -f "$SERVER_DIR/.env" ]; then
+    print_info "创建环境配置文件..."
+    cat > $SERVER_DIR/.env << ENVEOF
 NODE_ENV=production
 PORT=3001
 ZHIPU_API_KEY=YOUR_ZHIPU_API_KEY_HERE
 ZHIPU_MODEL=glm-4.7
-UPLOAD_DIR=/var/www/zhao-ai/learn-ai/server/uploads
+UPLOAD_DIR=$SERVER_DIR/uploads
 ENVEOF
-print_info ".env 文件已创建"
+    print_warn ".env 文件已创建，请记得填入您的智谱AI API Key"
+else
+    print_info ".env 文件已存在"
+fi
 
 # 3. 创建uploads目录
 mkdir -p $SERVER_DIR/uploads
@@ -73,11 +78,11 @@ print_info "前端构建完成"
 
 # 6. 创建PM2配置文件
 print_info "创建PM2配置..."
-cat > $PROJECT_DIR/ecosystem.config.js << 'PM2EOF'
+cat > $PROJECT_DIR/ecosystem.config.js << PM2EOF
 module.exports = {
   apps: [{
-    name: 'zhao-ai-server',
-    cwd: '/var/www/zhao-ai/learn-ai/server',
+    name: '$PROJECT_NAME-server',
+    cwd: '$SERVER_DIR',
     script: 'npx',
     args: 'tsx src/index.ts',
     interpreter: 'none',
@@ -104,29 +109,29 @@ pm2 list
 
 # 9. 配置Nginx
 print_info "配置Nginx..."
-cat > /etc/nginx/conf.d/zhao-ai.conf << 'NGINXEOF'
+cat > /etc/nginx/conf.d/$PROJECT_NAME.conf << NGINXEOF
 server {
     listen 80;
-    server_name 47.77.184.101;
+    server_name your_server_ip;
 
     # 前端静态文件
-    location /zhao-ai {
-        alias /var/www/zhao-ai/learn-ai/client/dist;
+    location /$PROJECT_NAME {
+        alias $CLIENT_DIR/dist;
         index index.html;
-        try_files $uri $uri/ /zhao-ai/index.html;
+        try_files \$uri \$uri/ /$PROJECT_NAME/index.html;
     }
 
     # API代理
-    location /zhao-ai/api {
-        rewrite ^/zhao-ai/(.*) /$1 break;
+    location /$PROJECT_NAME/api {
+        rewrite ^/$PROJECT_NAME/(.*) /\$1 break;
         proxy_pass http://127.0.0.1:3001;
         proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_cache_bypass $http_upgrade;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_cache_bypass \$http_upgrade;
         proxy_read_timeout 300s;
         proxy_connect_timeout 60s;
         proxy_send_timeout 300s;
@@ -152,11 +157,11 @@ echo "========================================"
 echo -e "${GREEN}  启动完成！${NC}"
 echo "========================================"
 echo ""
-echo "访问地址: http://47.77.184.101/zhao-ai/"
+echo "访问地址: http://your_server_ip/$PROJECT_NAME/"
 echo ""
 echo "常用命令:"
 echo "  查看状态: pm2 list"
-echo "  查看日志: pm2 logs zhao-ai-server"
-echo "  重启服务: pm2 restart zhao-ai-server"
+echo "  查看日志: pm2 logs $PROJECT_NAME-server"
+echo "  重启服务: pm2 restart $PROJECT_NAME-server"
 echo "  停止服务: sh stop.sh"
 echo ""

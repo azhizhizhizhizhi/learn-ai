@@ -1,9 +1,13 @@
 #!/bin/bash
 # 投标AI助手 - 一键停止脚本
+# 使用方法: ./stop.sh
 
 echo "========================================"
 echo "  投标AI助手 - 一键停止"
 echo "========================================"
+
+# 配置变量
+PROJECT_NAME="bid-ai"
 
 # 颜色定义
 RED='\033[0;31m'
@@ -15,8 +19,8 @@ print_info() { echo -e "${GREEN}[INFO]${NC} $1"; }
 
 # 1. 停止PM2服务
 print_info "停止PM2服务..."
-pm2 stop zhao-ai-server 2>/dev/null
-pm2 delete zhao-ai-server 2>/dev/null
+pm2 stop $PROJECT_NAME-server 2>/dev/null
+pm2 delete $PROJECT_NAME-server 2>/dev/null
 pm2 save --force 2>/dev/null
 
 # 2. 询问是否停止Nginx

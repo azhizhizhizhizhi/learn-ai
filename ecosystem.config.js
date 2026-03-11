@@ -1,7 +1,7 @@
 module.exports = {
   apps: [{
-    name: 'zhao-ai-server',
-    cwd: '/var/www/zhao-ai/learn-ai/server',
+    name: 'bid-ai-server',
+    cwd: '/var/www/your-project/server',
     script: 'npm',
     args: 'run start',
     instances: 1,
